@@ -34,6 +34,21 @@ cd bootstrap && terraform init && terraform apply   # state bucket, once
 cd ..          && terraform init && terraform apply # ~15 min
 ```
 
+`terraform.tfvars` is gitignored. Three variables have no default:
+
+| Variable | Note |
+| --- | --- |
+| `project_id` | |
+| `operator_email` | granted the fleet gateway roles, so it must be the account that runs kubectl |
+| `billing_account` | `gcloud billing accounts list` |
+
+`bootstrap/` additionally needs `state_bucket_name`, which must be globally
+unique across all of GCP.
+
+Everything else defaults in `variables.tf`. One to know about: `budget_amount`
+is in the billing account's own currency, not dollars - a budget whose currency
+differs from the account's is rejected with a bare HTTP 400.
+
 Then, to get kubectl working:
 
 ```bash

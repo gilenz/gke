@@ -1,3 +1,0 @@
-project_id        = "project-7d286b4d-11d2-4f2b-878"
-region            = "us-central1"
-state_bucket_name = "CHANGE-ME-tfstate-gke-lab"

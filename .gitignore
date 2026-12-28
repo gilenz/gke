@@ -6,10 +6,9 @@
 crash.log
 crash.*.log
 
-# Variable files may contain project identifiers; keep only the examples.
+# Variable files carry project identifiers and are never committed.
 *.tfvars
 *.tfvars.json
-!*.tfvars.example
 
 
 override.tf
