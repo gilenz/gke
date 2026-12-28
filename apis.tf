@@ -8,6 +8,7 @@ locals {
   services = [
     "compute.googleapis.com",
     "container.googleapis.com",
+    "artifactregistry.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
     "logging.googleapis.com",
