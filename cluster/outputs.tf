@@ -6,6 +6,10 @@ output "cluster_location" {
   value = google_container_cluster.this.location
 }
 
+output "cluster_id" {
+  value = google_container_cluster.this.id
+}
+
 output "fleet_membership" {
   value = google_gke_hub_membership.this.membership_id
 }
@@ -19,9 +23,4 @@ output "get_credentials_command" {
     endpoint.
   EOT
   value       = "gcloud container fleet memberships get-credentials ${google_gke_hub_membership.this.membership_id} --project ${var.project_id}"
-}
-
-output "nat_name" {
-  description = "Cloud NAT gateway - the largest single line on the bill."
-  value       = google_compute_router_nat.this.name
 }

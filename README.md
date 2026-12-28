@@ -3,7 +3,34 @@
 Terraform for a private GKE cluster running Argo CD. Built to be created and
 destroyed on demand, so nothing here is prepaid.
 
-Desired state for the cluster lives in <https://github.com/gilenz/gitops>.
+Cluster desired state lives in <https://github.com/gilenz/gitops>.
+
+## Layers
+
+Five directories, each with its own Terraform state. They are applied bottom
+up and destroyed top down.
+
+| Layer | State prefix | Owns |
+| --- | --- | --- |
+| `bootstrap/` | local | the GCS bucket every other layer stores state in |
+| `project/` | `gke/project` | service APIs, budget alert, Artifact Registry |
+| `network/` | `gke/network` | VPC, subnet, Cloud Router, Cloud NAT |
+| `cluster/` | `gke/cluster` | cluster, node pool, node service account, fleet membership, operator IAM |
+| `argocd/` | `gke/argocd` | Argo CD Helm release and the three root Applications |
+
+Each layer reads the one below with `data "terraform_remote_state"`. Those
+outputs are an interface: rename one and the layer above fails with
+`Unsupported attribute`.
+
+Three reasons the split is worth the extra applies:
+
+- **Images survive cluster rebuilds.** Artifact Registry is in `project/`, so
+  destroying the cluster no longer deletes images you have to rebuild and push.
+- **The helm provider stays contained.** It needs a reachable cluster to plan.
+  With Argo CD isolated, a destroyed cluster breaks only `argocd/` - the other
+  layers still plan.
+- **Smaller blast radius.** A mistake in the Argo CD layer cannot propose
+  destroying the VPC.
 
 ## Shape
 
@@ -30,24 +57,28 @@ gcloud services enable serviceusage.googleapis.com \
                        cloudresourcemanager.googleapis.com \
                        storage.googleapis.com
 
-cd bootstrap && terraform init && terraform apply   # state bucket, once
-cd ..          && terraform init && terraform apply # ~15 min
+cd bootstrap && terraform init && terraform apply   # state bucket, once ever
+cd ../project && terraform init && terraform apply  # ~2 min
+cd ../network && terraform init && terraform apply  # ~2 min
+cd ../cluster && terraform init && terraform apply  # ~15 min
+cd ../argocd  && terraform init && terraform apply  # ~5 min
 ```
 
-`terraform.tfvars` is gitignored. Three variables have no default:
+Order is not optional. Each layer reads the state of the one before it, so
+applying out of order fails with `outputs is object with no attributes`.
 
-| Variable | Note |
-| --- | --- |
-| `project_id` | |
-| `operator_email` | granted the fleet gateway roles, so it must be the account that runs kubectl |
-| `billing_account` | `gcloud billing accounts list` |
+`terraform.tfvars` is gitignored. Variables with no default:
 
-`bootstrap/` additionally needs `state_bucket_name`, which must be globally
-unique across all of GCP.
+| Layer | Variable | Note |
+| --- | --- | --- |
+| `bootstrap/` | `state_bucket_name` | must be globally unique across all of GCP |
+| `bootstrap/`, `project/`, `network/`, `cluster/`, `argocd/` | `project_id` | |
+| `project/` | `billing_account` | `gcloud billing accounts list` |
+| `cluster/` | `operator_email` | granted the fleet gateway roles, so it must be the account that runs kubectl |
 
-Everything else defaults in `variables.tf`. One to know about: `budget_amount`
-is in the billing account's own currency, not dollars - a budget whose currency
-differs from the account's is rejected with a bare HTTP 400.
+`budget_amount` is in the billing account's own currency, not dollars - a
+budget whose currency differs from the account's is rejected with a bare
+HTTP 400.
 
 Then, to get kubectl working:
 
@@ -66,23 +97,25 @@ clients fail with `unable to upgrade connection: 400 Bad Request`.
 
 ## Argo CD
 
-Installed by hand with Helm, not by Terraform, so that the cluster and the
-software on it have separate lifecycles:
+`argocd/` installs it:
 
-```bash
-helm repo add argo https://argoproj.github.io/argo-helm && helm repo update
-# --create-namespace: helm does not create the namespace on its own and the
-# install fails without it.
-helm install argocd argo/argo-cd --version 10.2.2 -n argocd --create-namespace \
-  -f values-argocd.yaml --wait
+- `helm_release.argocd` - the chart, pinned, using `values-argocd.yaml`
+- `helm_release.argocd_apps` - the three root Applications, which point Argo CD
+  at `gilenz/gitops`
 
-kubectl apply -f <gitops>/argocd/root-appprojects-argocd.yaml
-kubectl apply -f <gitops>/argocd/root-install-argocd.yaml \
-              -f <gitops>/argocd/root-apps-dev.yaml
-```
+The helm provider talks to the cluster through the Connect gateway, since the
+control plane endpoint is private.
 
-AppProjects first: an Application referencing a project that does not exist yet
-is rejected on first sync.
+Ownership is split deliberately:
+
+| Owner | What |
+| --- | --- |
+| Terraform | namespace, Helm release, root Applications |
+| `gilenz/gitops` | `argocd-cm`, `argocd-rbac-cm`, AppProjects, Applications |
+
+A key set in both places flips back and forth on every reconcile, because
+Argo CD's `selfHeal` and Helm each believe they own it. `values-argocd.yaml`
+therefore sets almost nothing.
 
 UI:
 
@@ -101,16 +134,26 @@ ingress terminating TLS. Gateway port-forward sessions drop after roughly
 
 Roughly 230 ILS per month while running, nothing when destroyed. Cloud NAT is
 about half of that and bills per hour whether or not traffic flows, so destroy
-the stack when you are not using it.
+when you are not using it.
 
 A budget alert is created at 750 ILS. It notifies only - GCP has no hard spend
 cap.
 
 ## Destroy
 
-```bash
-terraform destroy
+Reverse order. Destroying a lower layer first orphans everything above it.
 
+```bash
+cd argocd  && terraform destroy
+cd ../cluster && terraform destroy
+cd ../network && terraform destroy
+# project/ is usually worth keeping: it holds Artifact Registry, so leaving it
+# means the images survive and do not have to be rebuilt and pushed again.
+```
+
+Then confirm nothing billable survived:
+
+```bash
 gcloud container clusters list
 gcloud compute instances list
 gcloud compute routers list
@@ -118,8 +161,5 @@ gcloud compute addresses list
 gcloud container fleet memberships list
 ```
 
-All five should come back empty. Argo CD needs no separate cleanup; it lives
-inside the cluster.
-
-The state bucket in `bootstrap/` is deliberately not destroyed by that command
-and has `force_destroy = false`, so it refuses to delete while it holds state.
+The state bucket in `bootstrap/` is never destroyed by any of these and has
+`force_destroy = false`, so it refuses to delete while it holds state.

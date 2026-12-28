@@ -4,7 +4,7 @@ variable "project_id" {
 }
 
 variable "region" {
-  description = "Region for the VPC, router and NAT."
+  description = "Region. The cluster itself is zonal; this is for the provider."
   type        = string
   default     = "us-central1"
 }
@@ -24,27 +24,21 @@ variable "cluster_name" {
   default     = "gke-dev"
 }
 
+variable "master_cidr" {
+  description = <<-EOT
+    Control plane range. Must be a /28 and must not overlap the VPC - the
+    control plane lives in a Google-owned VPC peered to yours.
+  EOT
+  type        = string
+  default     = "172.16.0.0/28"
+}
+
 variable "operator_email" {
   description = <<-EOT
     The human who runs kubectl. Granted the fleet gateway roles that make
     `gcloud container fleet memberships get-credentials` work.
   EOT
   type        = string
-}
-
-variable "billing_account" {
-  description = "Billing account id, for the budget alert."
-  type        = string
-}
-
-variable "budget_amount" {
-  description = <<-EOT
-    Budget ceiling, in the billing account's own currency. This account bills
-    in ILS, so 750 is roughly USD 200. Alerts fire at 50% and 100%.
-    This only notifies - GCP has no hard spend cap.
-  EOT
-  type        = number
-  default     = 750
 }
 
 variable "node_count" {

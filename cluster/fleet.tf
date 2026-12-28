@@ -48,5 +48,5 @@ resource "google_project_iam_member" "operator" {
   role    = each.value
   member  = "user:${var.operator_email}"
 
-  depends_on = [time_sleep.apis_ready]
+  depends_on = [data.terraform_remote_state.project]
 }

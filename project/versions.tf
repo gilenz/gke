@@ -3,7 +3,7 @@ terraform {
 
   backend "gcs" {
     bucket = "tfstate-gke-lab-7d286b4d"
-    prefix = "gke/dev"
+    prefix = "gke/project"
   }
 
   required_providers {

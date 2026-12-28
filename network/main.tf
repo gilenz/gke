@@ -6,7 +6,9 @@ resource "google_compute_network" "this" {
   project                 = var.project_id
   auto_create_subnetworks = false
 
-  depends_on = [time_sleep.apis_ready]
+  # The project layer waits out API enablement; reading its output here makes
+  # that wait a real dependency rather than a hope.
+  depends_on = [data.terraform_remote_state.project]
 }
 
 resource "google_compute_subnetwork" "this" {
@@ -14,7 +16,7 @@ resource "google_compute_subnetwork" "this" {
   project       = var.project_id
   region        = var.region
   network       = google_compute_network.this.id
-  ip_cidr_range = "10.10.0.0/24"
+  ip_cidr_range = var.subnet_cidr
 
   # Lets nodes reach *.googleapis.com and Artifact Registry without going
   # through NAT. Does NOT cover github.com or quay.io - that is what NAT is for.
@@ -22,12 +24,12 @@ resource "google_compute_subnetwork" "this" {
 
   secondary_ip_range {
     range_name    = "pods"
-    ip_cidr_range = "10.20.0.0/16"
+    ip_cidr_range = var.pods_cidr
   }
 
   secondary_ip_range {
     range_name    = "services"
-    ip_cidr_range = "10.30.0.0/20"
+    ip_cidr_range = var.services_cidr
   }
 }
 

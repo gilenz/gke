@@ -9,7 +9,7 @@ resource "google_service_account" "node" {
   display_name = "GKE node pool service account"
   project      = var.project_id
 
-  depends_on = [time_sleep.apis_ready]
+  depends_on = [data.terraform_remote_state.project]
 }
 
 resource "google_project_iam_member" "node" {
@@ -31,8 +31,8 @@ resource "google_container_cluster" "this" {
   project  = var.project_id
   location = var.zone # bare zone = zonal cluster = free control plane
 
-  network    = google_compute_network.this.id
-  subnetwork = google_compute_subnetwork.this.id
+  network    = data.terraform_remote_state.network.outputs.network_id
+  subnetwork = data.terraform_remote_state.network.outputs.subnetwork_id
 
   # The default node pool cannot be reconfigured after creation, so it is
   # created and immediately replaced by the managed pool below.
@@ -46,14 +46,14 @@ resource "google_container_cluster" "this" {
 
   networking_mode = "VPC_NATIVE"
   ip_allocation_policy {
-    cluster_secondary_range_name  = "pods"
-    services_secondary_range_name = "services"
+    cluster_secondary_range_name  = data.terraform_remote_state.network.outputs.pods_range_name
+    services_secondary_range_name = data.terraform_remote_state.network.outputs.services_range_name
   }
 
   private_cluster_config {
     enable_private_nodes    = true
     enable_private_endpoint = true
-    master_ipv4_cidr_block  = "172.16.0.0/28"
+    master_ipv4_cidr_block  = var.master_cidr
 
     # Harmless here, and means the private endpoint stays reachable if we ever
     # connect from outside this region.
@@ -107,8 +107,11 @@ resource "google_container_cluster" "this" {
   }
 
   depends_on = [
-    time_sleep.apis_ready,
-    google_compute_router_nat.this, # no NAT means nodes come up with no egress
+    # The network layer owns Cloud NAT. Without NAT the nodes come up with no
+    # egress at all, so image pulls and git clones both fail while the cluster
+    # still reports healthy.
+    data.terraform_remote_state.network,
+    data.terraform_remote_state.project,
   ]
 }
 
