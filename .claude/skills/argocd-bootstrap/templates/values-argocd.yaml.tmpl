@@ -1,0 +1,98 @@
+# Helm values for argo/argo-cd chart 10.2.2 (Argo CD v3.4.6).
+# Render placeholders, review with the operator, then:
+#   helm install argocd argo/argo-cd --version 10.2.2 -n argocd -f values-argocd.yaml
+
+global:
+  domain: {{ARGOCD_HOST}}
+
+configs:
+  cm:
+    url: https://{{ARGOCD_HOST}}
+
+    # Allow Applications outside the Argo CD namespace. Needed by any multi-tenant layout.
+    application.namespaceEnabled: "true"
+
+    # The UI terminal is a remote shell into every managed workload. Keep it off.
+    exec.enabled: "false"
+
+    # Disable once SSO works, then delete argocd-initial-admin-secret.
+    admin.enabled: "true"
+
+    oidc.config: |
+      name: SSO
+      issuer: {{OIDC_ISSUER}}
+      clientID: $oidc-creds:client_id
+      clientSecret: $oidc-creds:client_secret
+      requestedScopes:
+        - openid
+        - profile
+        - email
+        - {{OIDC_GROUPS_CLAIM}}
+
+    # Watch-noise reduction. Without it the controller reconciles churn that never
+    # affects desired state, which costs CPU and floods the UI.
+    resource.exclusions: |
+      - apiGroups: ['', discovery.k8s.io]
+        kinds: [Endpoints, EndpointSlice]
+      - apiGroups: [coordination.k8s.io]
+        kinds: [Lease]
+    resource.customizations.ignoreResourceUpdates.all: |
+      jsonPointers:
+        - /status
+    resource.customizations.ignoreResourceUpdates.apps_ReplicaSet: |
+      jqPathExpressions:
+        - '.metadata.annotations."deployment.kubernetes.io/desired-replicas"'
+        - '.metadata.annotations."deployment.kubernetes.io/max-replicas"'
+    resource.customizations.ignoreResourceUpdates.autoscaling_HorizontalPodAutoscaler: |
+      jqPathExpressions:
+        - '.metadata.annotations."autoscaling.alpha.kubernetes.io/conditions"'
+        - '.metadata.annotations."autoscaling.alpha.kubernetes.io/current-metrics"'
+    resource.customizations.ignoreResourceUpdates.argoproj.io_Application: |
+      jqPathExpressions:
+        - '.metadata.annotations."notified.notifications.argoproj.io"'
+        - '.metadata.annotations."argocd.argoproj.io/refresh"'
+        - '.operation'
+
+  rbac:
+    policy.default: role:readonly
+    policy.matchMode: glob
+    scopes: '[{{OIDC_GROUPS_CLAIM}}]'
+    policy.csv: |
+      g, {{ADMIN_GROUP}}, role:admin
+      p, role:developer, applications, sync, */*, allow
+      p, role:developer, applications, action/*, */*, allow
+      g, {{DEV_GROUP}}, role:developer
+
+  params:
+    # Correct ONLY when TLS terminates at the ingress. Remove if the ingress speaks
+    # HTTPS to the backend.
+    server.insecure: "true"
+    controller.log.format: text
+    server.log.format: text
+    reposerver.log.format: text
+
+server:
+  ingress:
+    enabled: true
+    ingressClassName: {{INGRESS_CLASS}}
+    hostname: {{ARGOCD_HOST}}
+    # TLS: managed certificate, cert-manager annotation, or an existing secret.
+    # Fill in per templates note and references/03-platform-gke.md.
+    annotations: {}
+    tls: true
+
+# HA: set to true for production. Requires 3+ nodes and redis-ha.
+redis-ha:
+  enabled: {{HA}}
+controller:
+  replicas: 1
+repoServer:
+  replicas: 2
+applicationSet:
+  replicas: 1
+
+notifications:
+  enabled: {{ENABLE_NOTIFICATIONS}}
+
+dex:
+  enabled: true

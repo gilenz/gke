@@ -1,0 +1,28 @@
+# metadata.namespace is omitted on purpose - root-appprojects-<instance> supplies it,
+# so this one file serves every Argo CD instance.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{TEAM}}
+  annotations:
+    # Projects must exist before the Applications that reference them.
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Applications owned by {{TEAM}}
+  sourceRepos:
+    - 'https://{{GIT_HOST}}/{{GIT_ORG}}/*'
+    # All four OCI spellings: Argo CD's glob matcher has varied on whether the scheme
+    # and a trailing path are included.
+    - '{{REGISTRY}}'
+    - '{{REGISTRY}}/*'
+    - 'oci://{{REGISTRY}}'
+    - 'oci://{{REGISTRY}}/*'
+  destinations:
+    - namespace: '*'
+      server: '*'
+  clusterResourceWhitelist:
+    - group: '*'
+      kind: '*'
+  namespaceResourceWhitelist:
+    - group: '*'
+      kind: '*'

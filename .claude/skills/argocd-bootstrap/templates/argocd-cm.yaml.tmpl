@@ -1,0 +1,24 @@
+# Repo-managed argocd-cm. Once root-install-{{INSTANCE}} owns this file, remove the
+# matching keys from the Helm values so there is a single owner.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  labels:
+    app.kubernetes.io/name: argocd-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  url: https://{{ARGOCD_HOST}}
+  application.namespaceEnabled: "true"
+  exec.enabled: "false"
+  admin.enabled: "false"
+  oidc.config: |
+    name: SSO
+    issuer: {{OIDC_ISSUER}}
+    clientID: $oidc-creds:client_id
+    clientSecret: $oidc-creds:client_secret
+    requestedScopes:
+      - openid
+      - profile
+      - email
+      - {{OIDC_GROUPS_CLAIM}}

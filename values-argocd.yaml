@@ -1,0 +1,94 @@
+# Helm values for argo/argo-cd chart 10.2.2 (Argo CD v3.4.6).
+#   helm install argocd argo/argo-cd --version 10.2.2 -n argocd -f values-argocd.yaml
+#
+# Derived from the argocd-bootstrap skill's values template, trimmed for a
+# cluster with no ingress and no identity provider. What was removed and why:
+#
+#   global.domain / configs.cm.url - no external hostname exists.
+#   server.ingress                 - no ingress controller, no load balancer.
+#   configs.cm.oidc.config + dex   - no identity provider. Dex crash-loops
+#                                    without one.
+#   configs.rbac group mappings    - no groups to map.
+#   configs.params.server.insecure - the template sets this "true", which is
+#                                    correct ONLY when TLS terminates at an
+#                                    ingress. With none, argocd-server must
+#                                    keep serving its own TLS so that
+#                                    https://localhost:8080 works through
+#                                    kubectl port-forward.
+#
+# NOTE ON OWNERSHIP: argocd-cm and argocd-rbac-cm are managed from the GitOps
+# repo by root-install-argocd. Keys are deliberately NOT set here, or selfHeal
+# and helm upgrade would fight over them on every reconcile.
+
+configs:
+  cm:
+    # Minimal: everything else lives in gilenz/gitops under
+    # argocd/install/argocd/. Kept here only so the chart's own defaults do not
+    # apply before the root Application takes ownership.
+    admin.enabled: "true"
+    exec.enabled: "false"
+
+  params:
+    controller.log.format: text
+    server.log.format: text
+    reposerver.log.format: text
+
+# No identity provider, so no Dex. Leaving it enabled costs a crash-looping
+# pod on a two-node cluster.
+dex:
+  enabled: false
+
+# Non-HA. redis-ha needs three nodes and this cluster has two.
+redis-ha:
+  enabled: false
+
+controller:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+repoServer:
+  # One replica, not the template's two: a second adds no resilience on two
+  # Spot nodes and costs ~256Mi that Argo CD's controller would rather have.
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 192Mi
+    limits:
+      memory: 512Mi
+
+server:
+  replicas: 1
+  ingress:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+applicationSet:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 25m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+redis:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+    limits:
+      memory: 192Mi
+
+notifications:
+  enabled: false

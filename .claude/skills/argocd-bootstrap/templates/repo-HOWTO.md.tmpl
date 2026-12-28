@@ -1,0 +1,77 @@
+# How to change things here
+
+## Add an application
+
+1. In the application's own repository: a Helm chart plus `values-<env>.yaml`.
+2. Here: add `argocd/apps/<env>/<app>.yaml` (template below). Add
+   `argocd/appprojects/<team>.yaml` if your team has none.
+3. Open a PR. After merge, `root-apps-<env>` reconciles within a few minutes, or press
+   **Refresh** in the Argo CD UI.
+
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: <app>-<env>
+spec:
+  revisionHistoryLimit: 5
+  project: <team>
+  destination:
+    name: <env>
+    namespace: <app>
+  source:
+    repoURL: https://{{GIT_HOST}}/{{GIT_ORG}}/<app>.git
+    path: deploy
+    targetRevision: main
+    helm:
+      releaseName: <app>
+      valueFiles:
+        - values-<env>.yaml
+  syncPolicy:
+    automated:
+      allowEmpty: false
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - validate=true
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 2
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m0s
+```
+
+- `allowEmpty: false` — a chart that renders nothing is a bug, not a request to delete
+  the application.
+- `selfHeal: true` — manual changes to live resources are reverted.
+- Give each application its own namespace; `CreateNamespace=true` makes it.
+
+## Add a team (AppProject)
+
+Copy an existing file in `argocd/appprojects/`. Do **not** set `metadata.namespace` —
+the root Application supplies it, which is what lets one file serve every Argo CD
+instance. Keep all four OCI URL spellings in `sourceRepos`.
+
+## Promote to the next environment
+
+Copy the file into the next environment's directory and change four things: the name
+suffix, `destination.name`, `destination.namespace`, and the values file. For staging and
+production pin `targetRevision` to a tag, not a branch.
+
+## Secrets
+
+Never commit one. Reference a Secret the cluster already holds. To add a new one, follow
+the organization's secret-management process; the Argo CD repository credential is the
+only one created directly against the cluster.
+
+## When something will not sync
+
+Check, in order: the Application's **Conditions** in the UI, then
+`kubectl -n {{INSTANCES}} logs deploy/argocd-repo-server`. The usual causes are a values
+file path that does not exist, a project that does not permit the source repository, and
+a chart dependency the project's `sourceRepos` does not cover.

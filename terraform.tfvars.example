@@ -1,0 +1,11 @@
+project_id      = "your-project-id"
+operator_email  = "you@example.com"
+billing_account = "XXXXXX-XXXXXX-XXXXXX"
+
+region = "us-central1"
+zone   = "us-central1-a"
+
+cluster_name = "gke-dev"
+node_count   = 2
+machine_type = "e2-medium"
+budget_amount = 200

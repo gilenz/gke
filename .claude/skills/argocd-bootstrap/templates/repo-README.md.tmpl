@@ -1,0 +1,34 @@
+# {{ORG_SLUG}} GitOps
+
+Desired state for every application {{ORG_SLUG}} runs on Kubernetes. Argo CD syncs this
+repository; nothing is deployed with `kubectl apply` by hand.
+
+## Layout
+
+| Path | Owns |
+| --- | --- |
+| `argocd/install/<instance>/` | Argo CD's own ConfigMaps, synced by `root-install-<instance>` |
+| `argocd/appprojects/` | one AppProject per team, synced by `root-appprojects-<instance>` |
+| `argocd/apps/<env>/` | one Application per file, synced by `root-apps-<env>` |
+
+Environments: {{ENVIRONMENTS}}. Argo CD instance(s): {{INSTANCES}}.
+UI: https://{{ARGOCD_HOST}}
+
+## Adding an application
+
+See [`argocd/HOWTO.md`](argocd/HOWTO.md). Short version: add one file at
+`argocd/apps/<env>/<app>.yaml`, open a PR, merge. The root Application picks it up within
+a few minutes.
+
+## Rules
+
+- Changes land through pull requests. `selfHeal` is on, so manual cluster edits are
+  reverted — including during an incident.
+- No secrets in this repository. See the secrets section of the onboarding guide.
+- Argo CD manages its own config from `argocd/install/`. Do not `kubectl edit` those
+  ConfigMaps.
+
+## Bootstrap
+
+Argo CD was installed with the `argo/argo-cd` Helm chart and then pointed at this
+repository to manage itself. The root Applications are the only objects applied by hand.

@@ -1,0 +1,21 @@
+# Optional. Binds Image Updater to specific Applications.
+apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+kind: ImageUpdater
+metadata:
+  name: {{ENV}}-updater
+  namespace: {{INSTANCE}}
+spec:
+  # 'argocd' patches the live Application; 'git' commits the tag back. Pick one.
+  writeBackConfig:
+    method: argocd
+  applicationRefs:
+    - namePattern: '{{APP}}-{{ENV}}'
+      images:
+        - alias: app
+          imageName: {{REGISTRY}}/{{APP}}
+          # Anchor the regexp. An unbounded updater will promote anything.
+          allowTags: 'regexp:^{{TAG_REGEXP}}$'
+          updateStrategy: newest-build
+          helm:
+            # A map key, never a list index - indices shift when the chart changes.
+            imageTag: image.tag

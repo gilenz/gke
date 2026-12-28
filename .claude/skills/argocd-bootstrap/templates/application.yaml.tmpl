@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{APP}}-{{ENV}}
+spec:
+  revisionHistoryLimit: 5
+  project: {{TEAM}}
+  destination:
+    name: {{ENV}}
+    namespace: {{APP_NAMESPACE}}
+  source:
+    repoURL: {{APP_REPO_URL}}
+    path: {{CHART_PATH}}
+    targetRevision: {{APP_REVISION}}
+    helm:
+      releaseName: {{APP}}
+      valueFiles:
+        - values-{{ENV}}.yaml
+  syncPolicy:
+    automated:
+      allowEmpty: false        # an empty render is a broken chart, not an intent to delete
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - validate=true
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true         # delete after the replacements are healthy
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 2
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m0s

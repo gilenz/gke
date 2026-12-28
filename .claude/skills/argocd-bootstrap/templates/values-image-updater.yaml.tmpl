@@ -1,0 +1,36 @@
+# Helm values for argo/argocd-image-updater chart 1.2.4.
+# Optional component. Install only after Argo CD itself is stable.
+
+config:
+  argocd:
+    serverAddress: argocd-server.argocd.svc.cluster.local
+    plaintext: true      # in-cluster, TLS terminated at the ingress
+    insecure: false
+  logLevel: info
+
+  registries:
+    - name: {{REGISTRY_NAME}}
+      prefix: {{REGISTRY}}
+      api_url: https://{{REGISTRY}}
+      ping: true
+      # Short-lived credentials from an external helper. Never a static password.
+      credentials: ext:/scripts/registry-login.sh
+      credsexpire: 30m
+
+# write-back: 'argocd' patches the live Application (fast, Git stops being the full
+# truth); 'git' commits the new tag (slower, needs a write credential, auditable).
+# Pick one and keep it.
+
+serviceAccount:
+  annotations: {}
+    # GKE: iam.gke.io/gcp-service-account: <sa>@<project>.iam.gserviceaccount.com
+    # EKS: eks.amazonaws.com/role-arn: arn:aws:iam::<account>:role/<role>
+
+authScripts:
+  enabled: true
+  scripts:
+    registry-login.sh: |
+      #!/bin/sh
+      # GKE:  echo "oauth2accesstoken:$(gcloud auth print-access-token)"
+      # EKS:  echo "AWS:$(aws ecr get-login-password --region <REGION>)"
+      exit 1

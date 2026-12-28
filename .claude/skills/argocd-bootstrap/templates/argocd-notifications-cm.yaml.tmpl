@@ -1,0 +1,38 @@
+# Optional. Leave notifications disabled until the core install is stable.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+  labels:
+    app.kubernetes.io/part-of: argocd
+data:
+  service.slack: |
+    token: $slack-token
+
+  template.app-deployed: |
+    message: |
+      {{.app.metadata.name}} is now running a new version.
+  template.app-sync-failed: |
+    message: |
+      Sync failed for {{.app.metadata.name}}.
+  template.app-health-degraded: |
+    message: |
+      {{.app.metadata.name}} is degraded.
+
+  trigger.on-deployed: |
+    - when: app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy'
+      send: [app-deployed]
+  trigger.on-sync-failed: |
+    - when: app.status.operationState.phase in ['Error', 'Failed']
+      send: [app-sync-failed]
+  trigger.on-health-degraded: |
+    - when: app.status.health.status == 'Degraded'
+      send: [app-health-degraded]
+
+  subscriptions: |
+    - recipients:
+        - slack:{{SLACK_CHANNEL}}
+      triggers:
+        - on-deployed
+        - on-sync-failed
+        - on-health-degraded

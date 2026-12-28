@@ -1,0 +1,25 @@
+# Owns every AppProject. The AppProject files omit metadata.namespace; this Application
+# supplies it, so one file serves every Argo CD instance.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root-appprojects-{{INSTANCE}}
+  namespace: {{INSTANCE}}
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{INSTANCE}}
+  source:
+    repoURL: {{GITOPS_REPO_URL}}
+    path: argocd/appprojects
+    targetRevision: {{GITOPS_REVISION}}
+    directory:
+      recurse: true
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - ApplyOutOfSyncOnly=true
