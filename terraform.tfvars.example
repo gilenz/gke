@@ -1,11 +1,22 @@
-project_id      = "your-project-id"
-operator_email  = "you@example.com"
+# Copy to terraform.tfvars and fill in. terraform.tfvars is gitignored.
+
+project_id = "your-project-id"
+
+# Granted the fleet gateway roles, so this must be the account that runs kubectl.
+operator_email = "you@example.com"
+
+# gcloud billing accounts list
 billing_account = "XXXXXX-XXXXXX-XXXXXX"
 
+# Everything below has a default in variables.tf and can be omitted.
+
 region = "us-central1"
-zone   = "us-central1-a"
+zone   = "us-central1-a" # bare zone: zonal cluster, free control plane
 
 cluster_name = "gke-dev"
 node_count   = 2
 machine_type = "e2-medium"
-budget_amount = 200
+
+# In the billing account's own currency, NOT dollars. Creating a budget whose
+# currency differs from the account's is rejected with a bare HTTP 400.
+budget_amount = 750
