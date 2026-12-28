@@ -70,9 +70,10 @@ Installed by hand with Helm, not by Terraform, so that the cluster and the
 software on it have separate lifecycles:
 
 ```bash
-kubectl create namespace argocd
 helm repo add argo https://argoproj.github.io/argo-helm && helm repo update
-helm install argocd argo/argo-cd --version 10.2.2 -n argocd \
+# --create-namespace: helm does not create the namespace on its own and the
+# install fails without it.
+helm install argocd argo/argo-cd --version 10.2.2 -n argocd --create-namespace \
   -f values-argocd.yaml --wait
 
 kubectl apply -f <gitops>/argocd/root-appprojects-argocd.yaml
